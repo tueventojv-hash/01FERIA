@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import mimetypes
 import os
@@ -8,8 +9,9 @@ import sys
 import threading
 import time
 import webbrowser
-from http import cookies
+from http import HTTPStatus, cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
@@ -882,6 +884,97 @@ def crear_handler_class(db: FeriaDB):
                 self._enviar_json({"ok": False, "error": "Ocurrió un error interno en el servidor."}, status=500)
 
     return FeriaRequestHandler
+
+
+class _WsgiHeaders:
+    """Adaptador insensible a mayúsculas/minúsculas para cabeceras HTTP en servidores WSGI (PythonAnywhere, Gunicorn)."""
+
+    def __init__(self, environ: Dict[str, Any]) -> None:
+        self._map: Dict[str, str] = {}
+        for k, v in environ.items():
+            if v is None:
+                continue
+            if k.startswith("HTTP_"):
+                hdr_name = k[5:].replace("_", "-").lower()
+                self._map[hdr_name] = str(v)
+            elif k in ("CONTENT_TYPE", "CONTENT_LENGTH") and str(v) != "":
+                hdr_name = k.replace("_", "-").lower()
+                self._map[hdr_name] = str(v)
+
+        scheme = str(environ.get("wsgi.url_scheme") or "").lower()
+        if scheme == "https" and "x-forwarded-proto" not in self._map:
+            self._map["x-forwarded-proto"] = "https"
+        if "host" not in self._map and environ.get("SERVER_NAME"):
+            srv = str(environ["SERVER_NAME"])
+            prt = str(environ.get("SERVER_PORT") or "")
+            if prt and prt not in ("80", "443"):
+                self._map["host"] = f"{srv}:{prt}"
+            else:
+                self._map["host"] = srv
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._map.get(key.lower(), default)
+
+
+def crear_wsgi_app(db: Optional[FeriaDB] = None, db_path: str = DEFAULT_DB_PATH):
+    """Crea una aplicación estándar WSGI (compatible con el plan gratuito de PythonAnywhere)."""
+    instancia_db = db or FeriaDB(db_path=db_path)
+    handler_cls = crear_handler_class(instancia_db)
+
+    def application(environ: Dict[str, Any], start_response):
+        raw_path = environ.get("PATH_INFO", "/") or "/"
+        try:
+            path_info = raw_path.encode("latin-1").decode("utf-8")
+        except Exception:
+            path_info = raw_path
+        qs = environ.get("QUERY_STRING", "")
+        full_path = f"{path_info}?{qs}" if qs else path_info
+        method = (environ.get("REQUEST_METHOD") or "GET").upper()
+
+        h = handler_cls.__new__(handler_cls)
+        h.headers = _WsgiHeaders(environ)
+        h.rfile = environ.get("wsgi.input") or io.BytesIO(b"")
+        h.wfile = io.BytesIO()
+        h.path = full_path
+        h.command = method
+        h.request_version = environ.get("SERVER_PROTOCOL") or "HTTP/1.1"
+        h.client_address = (str(environ.get("REMOTE_ADDR") or "127.0.0.1"), 0)
+        try:
+            srv_port = int(environ.get("SERVER_PORT") or 80)
+        except ValueError:
+            srv_port = 80
+        h.server = SimpleNamespace(server_address=("0.0.0.0", srv_port))
+
+        resp_state: Dict[str, Any] = {"status": 200, "headers": []}
+
+        def _send_response(code: int, message: Optional[str] = None) -> None:
+            resp_state["status"] = int(code)
+
+        def _send_header(k: str, v: str) -> None:
+            resp_state["headers"].append((str(k), str(v)))
+
+        def _end_headers() -> None:
+            pass
+
+        h.send_response = _send_response
+        h.send_header = _send_header
+        h.end_headers = _end_headers
+
+        dispatch = getattr(h, f"do_{method}", None)
+        if dispatch is not None:
+            dispatch()
+        else:
+            h._enviar_json({"ok": False, "error": f"Método {method} no soportado."}, status=405)
+
+        code = resp_state["status"]
+        try:
+            phrase = HTTPStatus(code).phrase
+        except ValueError:
+            phrase = "OK"
+        start_response(f"{code} {phrase}", resp_state["headers"])
+        return [h.wfile.getvalue()]
+
+    return application
 
 
 def iniciar_servidor(host: str = "0.0.0.0", port: int = 8000, abrir_navegador: bool = False, db_path: str = DEFAULT_DB_PATH) -> None:

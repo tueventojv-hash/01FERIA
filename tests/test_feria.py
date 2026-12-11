@@ -15,7 +15,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from app import crear_handler_class
+from app import crear_handler_class, crear_wsgi_app
 from backend.database import FeriaDB
 from backend.excel_utils import generar_xlsx_simple
 
@@ -635,6 +635,49 @@ class FeriaIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(st_login_cloud, 200)
         self.assertIn("Secure", set_cookie_cloud)
+
+    def test_modo_wsgi_pythonanywhere_gratis(self):
+        from wsgiref.simple_server import WSGIRequestHandler, make_server
+
+        class _SilentWSGIHandler(WSGIRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+        wsgi_app = crear_wsgi_app(db=self.db)
+        wsgi_srv = make_server("127.0.0.1", 0, wsgi_app, handler_class=_SilentWSGIHandler)
+        wsgi_port = wsgi_srv.server_port
+        t = threading.Thread(target=wsgi_srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url_base = f"http://127.0.0.1:{wsgi_port}"
+            with OPENER.open(Request(url_base + "/"), timeout=5) as r_html:
+                self.assertEqual(r_html.status, 200)
+                self.assertIn(b"<!DOCTYPE html>", r_html.read())
+
+            with OPENER.open(
+                Request(
+                    url_base + "/api/bootstrap",
+                    headers={"Host": "tueventojv.pythonanywhere.com", "X-Forwarded-Proto": "https"},
+                ),
+                timeout=5,
+            ) as r_boot:
+                boot_json = json.loads(r_boot.read().decode("utf-8"))
+                self.assertTrue(boot_json["ok"])
+                self.assertEqual(boot_json["url_red_local"], "https://tueventojv.pythonanywhere.com")
+
+            login_req = Request(
+                url_base + "/api/auth/login",
+                data=json.dumps({"username": "admin", "password": "admin123"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with OPENER.open(login_req, timeout=5) as r_log:
+                self.assertEqual(r_log.status, 200)
+                log_json = json.loads(r_log.read().decode("utf-8"))
+                self.assertTrue(log_json["ok"])
+        finally:
+            wsgi_srv.shutdown()
+            wsgi_srv.server_close()
 
 
 if __name__ == "__main__":
