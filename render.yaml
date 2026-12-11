@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: app-feria
+    runtime: docker
+    healthCheckPath: /api/health
+    envVars:
+      - key: FERIA_DATA_DIR
+        value: /data
+    disk:
+      name: feria-sqlite-data
+      mountPath: /data
+      sizeGB: 1

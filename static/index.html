@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>App Feria — Puntos, Juegos QR y Tienda de Regalos</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Notificaciones flotantes -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Cabecera Principal con Nombre y Logo de la Feria -->
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand" id="header-brand">
+        <div class="brand-logo-wrap" id="header-logo-wrap">
+          <span class="brand-fallback-icon">🎪</span>
+        </div>
+        <div class="brand-text">
+          <h1 id="header-feria-nombre">Cargando Feria...</h1>
+          <p id="header-feria-lema">Sistema de Puntos y Tienda de Regalos</p>
+        </div>
+      </div>
+
+      <div class="user-bar" id="header-user-bar"></div>
+    </div>
+
+    <!-- Navegación por pestañas según el rol -->
+    <nav class="nav-tabs" id="main-nav" aria-label="Menú principal"></nav>
+  </header>
+
+  <!-- Contenedor Principal -->
+  <main class="main-container no-print" id="app-root">
+    <div class="loading-card">Cargando sistema de la feria...</div>
+  </main>
+
+  <!-- Área exclusiva para Imprimir Cartel QR del Juego -->
+  <section id="print-poster-area" class="print-only" aria-hidden="true"></section>
+
+  <!-- Modal reutilizable (Historial, Nueva Sesión de Feria, Confirmaciones, Comprobantes) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Detalle</h3>
+        <button type="button" class="btn-icon" id="modal-close-btn" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

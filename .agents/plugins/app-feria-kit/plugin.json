@@ -1,0 +1,11 @@
+{
+  "name": "app-feria-kit",
+  "displayName": "Kit de Desarrollo App Feria",
+  "version": "1.0.0",
+  "description": "Agentes especializados y habilidades para construir el sistema web de juegos con QR, carga Excel de participantes, puntos e inventario/redención de premios para eventos tipo feria.",
+  "suggestedPrompts": [
+    "Diseña la arquitectura y base de datos para App Feria",
+    "Crea el módulo de carga masiva de participantes en Excel y registro rápido",
+    "Implementa la tienda de regalos con inventario y canje por cédula"
+  ]
+}

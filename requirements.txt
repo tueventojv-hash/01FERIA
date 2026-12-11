@@ -1,0 +1,2 @@
+# App Feria utiliza únicamente la librería estándar de Python 3.10+ (cero dependencias externas).
+# Este archivo se incluye para compatibilidad automática con plataformas en la nube (Railway, Render, Heroku).

@@ -1,0 +1,29 @@
+# Base de datos local con datos reales de participantes (NO subir a GitHub público)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+*.db
+*.db-wal
+*.db-shm
+
+# Archivos temporales de Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# Variables de entorno locales
+.env
+.env.*
+
+# Archivos del sistema operativo / editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+
+# Subcarpeta temporal clonada (si existe)
+01FERIA/
