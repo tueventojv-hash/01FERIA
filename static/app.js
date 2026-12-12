@@ -160,8 +160,14 @@
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       });
     } catch (_netErr) {
+      const esLocal =
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1" ||
+        window.location.protocol === "file:";
       const err = new Error(
-        "No hay conexión con el servidor de App Feria (http://localhost:8000). Verifica que el servidor esté encendido y no hayas cerrado su ventana."
+        esLocal
+          ? "No hay conexión con el servidor local de App Feria (http://localhost:8000). Verifica que el servidor esté encendido."
+          : "No se pudo conectar con el servidor de la feria. Revisa tu conexión a Internet e inténtalo de nuevo."
       );
       err.isNetworkError = true;
       throw err;

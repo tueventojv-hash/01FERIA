@@ -7,13 +7,15 @@ data/*.db-journal
 *.db-wal
 *.db-shm
 
-# Archivos temporales de Python
+# Archivos temporales de Python y Node / Netlify
 __pycache__/
 *.py[cod]
 *$py.class
 .venv/
 venv/
 ENV/
+node_modules/
+.netlify/
 
 # Variables de entorno locales
 .env

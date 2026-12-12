@@ -1,0 +1,21 @@
+[build]
+  command = "npm install"
+  publish = "static"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Normalizar /pantalla/ sin barra final y redirigir SPA a index.html
+[[redirects]]
+  from = "/pantalla/"
+  to = "/pantalla"
+  status = 301
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
