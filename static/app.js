@@ -34,6 +34,7 @@
 
     // Modo Pantalla Gigante en vivo
     modoPantallaGigante: false,
+    modoConsultaQr: false,
     pantallaTimer: null,
 
     // Estado de la Tienda de Regalos (POS Canje Individual y Grupal "Vaca de Puntos")
@@ -320,6 +321,12 @@
 
   function obtenerPestanasDisponibles() {
     if (!state.autenticado) {
+      if (state.modoConsultaQr) {
+        return [
+          { id: "consulta", label: "🎟️ Consultar mis Puntos" },
+          { id: "login", label: "🔐 Acceso Operadores" },
+        ];
+      }
       return [
         { id: "login", label: "🔐 Acceso Operadores" },
         { id: "consulta", label: "🎟️ Consultar mis Puntos" },
@@ -334,13 +341,13 @@
         { id: "tienda", label: "🛒 Redimir en Tienda" },
         { id: "stand", label: "📲 Asignar Puntos" },
         { id: "resumen", label: "📊 Resumen y Usuarios" },
-      ];
+      ].concat(state.modoConsultaQr ? [{ id: "consulta", label: "🎟️ Vista Consulta QR" }] : []);
     }
     return [
       { id: "stand", label: "📲 Asignar Puntos" },
       { id: "tienda", label: "🛒 Redimir Premios" },
       { id: "registro", label: "➕ Registrar Participante" },
-    ];
+    ].concat(state.modoConsultaQr ? [{ id: "consulta", label: "🎟️ Vista Consulta QR" }] : []);
   }
 
   function renderNavTabs() {
@@ -526,10 +533,11 @@
       }
     }
 
-    const catalogoHtml = premios
+      const catalogoHtml = premios
       .map(function (pr) {
         const img = safeImgSrc(pr.imagen_data);
         const alcanza = part && pr.disponible && part.saldo_puntos >= pr.costo_puntos;
+        const faltan = part && pr.disponible && !alcanza ? pr.costo_puntos - part.saldo_puntos : 0;
         return (
           '<div class="prize-card ' +
           (!pr.disponible ? "agotado" : alcanza ? "canjeable" : "") +
@@ -545,9 +553,14 @@
           esc(pr.costo_puntos) +
           " PTS</div>" +
           "  </div>" +
-          "  <div>" +
+          '  <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">' +
           (pr.disponible
-            ? '<span class="tag tag-green">Disponible (' + esc(pr.stock_actual) + ")</span>"
+            ? alcanza
+              ? '<span class="tag tag-green">✅ ¡Te alcanza! (' + esc(pr.stock_actual) + " disp.)</span>"
+              : '<span class="tag tag-green">Disponible (' +
+                esc(pr.stock_actual) +
+                ")</span>" +
+                (faltan > 0 ? '<span class="tag tag-amber">Te faltan ' + esc(faltan) + " pts</span>" : "")
             : '<span class="tag tag-red">Agotado</span>') +
           "  </div>" +
           "</div>"
@@ -556,14 +569,15 @@
       .join("");
 
     document.getElementById("app-root").innerHTML =
-      '<div class="card" style="max-width:680px;margin:0 auto 18px;">' +
+      '<div class="card" style="max-width:680px;margin:0 auto 18px;border:2px solid #c7d2fe;">' +
+      '  <span class="tag tag-green" style="margin-bottom:6px;display:inline-block;">CONSULTA EN TIEMPO REAL</span>' +
       '  <h2 class="card-title">🎟️ Consulta tus Puntos de la Feria</h2>' +
-      '  <p class="card-subtitle">Ingresa tu número de cédula para ver cuántos puntos llevas acumulados.</p>' +
+      '  <p class="card-subtitle">Ingresa tu número de cédula para ver cuántos puntos llevas acumulados y qué regalos puedes reclamar.</p>' +
       '  <form id="form-consulta-publica" style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">' +
       '    <input type="tel" inputmode="numeric" id="consulta-cedula-input" value="' +
       esc(cedulaBuscada || "") +
-      '" placeholder="Escribe tu número de cédula..." style="flex:1;min-width:200px;" required />' +
-      '    <button type="submit" class="btn btn-primary">Consultar Puntos</button>' +
+      '" placeholder="Escribe tu número de cédula..." style="flex:1;min-width:200px;" required autofocus />' +
+      '    <button type="submit" class="btn btn-primary btn-lg">🔎 Ver mis Puntos</button>' +
       "  </form>" +
       resultadoHtml +
       "</div>" +
@@ -720,11 +734,14 @@
       "</code></div>" +
       '          <button type="button" class="btn btn-secondary btn-sm" data-action="copiar-link-pantalla">Copiar</button>' +
       "        </div>" +
-      '        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--surface-alt);border-radius:8px;">' +
-      "          <div><strong>🎟️ Consulta de Asistentes:</strong><br/><code>" +
+      '        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;background:var(--surface-alt);border-radius:8px;flex-wrap:wrap;">' +
+      "          <div><strong>🎟️ QR Consulta de Puntos (Participantes):</strong><br/><code>" +
       esc(construirUrlConsultaPublica()) +
       "</code></div>" +
-      '          <button type="button" class="btn btn-secondary btn-sm" data-action="copiar-link-consulta">Copiar</button>' +
+      '          <div style="display:flex;gap:6px;">' +
+      '            <button type="button" class="btn btn-primary btn-sm" data-action="imprimir-qr-consulta">🖨️ Imprimir QR</button>' +
+      '            <button type="button" class="btn btn-secondary btn-sm" data-action="copiar-link-consulta">Copiar</button>' +
+      "          </div>" +
       "        </div>" +
       "      </div>" +
       "    </div>" +
@@ -923,7 +940,16 @@
           '  <div style="margin-top:8px;display:inline-block;background:#fbbf24;color:#1e1b4b;font-weight:900;padding:4px 14px;border-radius:999px;">¡Gana puntos jugando!</div>' +
           "</div>"
         : "") +
-      '      <div style="margin-top:22px;font-size:0.95rem;color:#cbd5e1;font-weight:700;">👥 ' +
+      '      <div style="margin-top:18px;display:flex;align-items:center;gap:12px;background:rgba(15,23,42,0.55);border:1.5px solid rgba(255,255,255,0.25);padding:10px 14px;border-radius:14px;text-align:left;max-width:360px;">' +
+      '        <img src="/api/qr.svg?text=' +
+      encodeURIComponent(construirUrlConsultaPublica(feria.id)) +
+      '" alt="QR Consulta Puntos" style="width:74px;height:74px;background:#ffffff;padding:4px;border-radius:8px;flex-shrink:0;" />' +
+      "        <div>" +
+      '          <div style="font-size:0.76rem;font-weight:900;color:#fde68a;text-transform:uppercase;letter-spacing:0.05em;">🎟️ ¿CUÁNTOS PUNTOS LLEVAS?</div>' +
+      '          <div style="font-size:0.88rem;color:#f8fafc;font-weight:700;line-height:1.25;margin-top:2px;">Escanea este QR con tu celular y consulta tu saldo con tu cédula</div>' +
+      "        </div>" +
+      "      </div>" +
+      '      <div style="margin-top:14px;font-size:0.92rem;color:#cbd5e1;font-weight:700;">👥 ' +
       esc(datos.total_participantes || 0) +
       " participantes registrados en la feria</div>" +
       "    </section>" +
@@ -1090,6 +1116,33 @@
       "    </div>" +
       "  </form>" +
       "</div>" +
+      // Tarjeta QR Público de Consulta de Puntos para Participantes
+      '<div class="card" style="border:2px solid #a7f3d0;background:linear-gradient(135deg,#ffffff 0%,#ecfdf5 100%);">' +
+      '  <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">' +
+      '    <div style="display:flex;align-items:center;gap:16px;flex:1;min-width:260px;">' +
+      '      <div class="qr-preview-box" style="width:118px;height:118px;margin:0;flex-shrink:0;background:#ffffff;">' +
+      '        <img src="/api/qr.svg?text=' +
+      encodeURIComponent(construirUrlConsultaPublica()) +
+      '" alt="QR Consulta de Puntos" />' +
+      "      </div>" +
+      "      <div>" +
+      '        <span class="tag tag-green" style="margin-bottom:4px;display:inline-block;">QR PÚBLICO PARA ASISTENTES</span>' +
+      '        <h2 class="card-title" style="margin:2px 0 4px;">🎟️ Código QR para que las Personas Consulten sus Puntos</h2>' +
+      '        <p class="card-subtitle">Imprime este cartel y pégalo en la Tienda de Regalos o en los stands. Cualquier participante lo escanea con su celular, escribe su cédula y ve cuántos puntos tiene (sin poder modificar nada).</p>' +
+      '        <div style="font-size:0.8rem;color:var(--text-muted);margin-top:6px;">Enlace directo: <code>' +
+      esc(construirUrlConsultaPublica()) +
+      "</code></div>" +
+      "      </div>" +
+      "    </div>" +
+      '    <div style="display:flex;flex-direction:column;gap:8px;min-width:220px;">' +
+      '      <button type="button" class="btn btn-success" data-action="imprimir-qr-consulta">🖨️ Imprimir Cartel QR Consulta</button>' +
+      '      <div style="display:flex;gap:6px;">' +
+      '        <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-action="copiar-link-consulta">📋 Copiar Enlace</button>' +
+      '        <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-action="abrir-consulta-publica">👁️ Probar</button>' +
+      "      </div>" +
+      "    </div>" +
+      "  </div>" +
+      "</div>" +
       // Crear Nuevo Juego
       '<div class="card">' +
       '  <h2 class="card-title">➕ Crear Nuevo Juego con Código QR (Individual o Grupal como Bolirana)</h2>' +
@@ -1169,6 +1222,46 @@
       esc(qrImgUrl) +
       '" class="poster-qr-img" alt="QR" />' +
       '  <p style="font-size:0.95rem;color:#334155;margin:0;">Uso exclusivo del Logístico autorizado para asignar puntos a los participantes.</p>' +
+      "</div>";
+
+    const img = posterArea.querySelector(".poster-qr-img");
+    if (img && !img.complete) {
+      img.onload = function () {
+        window.print();
+      };
+    } else {
+      setTimeout(function () {
+        window.print();
+      }, 150);
+    }
+  }
+
+  function imprimirCartelQrConsultaPublica() {
+    const urlConsulta = construirUrlConsultaPublica();
+    const qrImgUrl = "/api/qr.svg?text=" + encodeURIComponent(urlConsulta);
+    const logoSrc = safeImgSrc(state.feria.logo_data);
+
+    const posterArea = document.getElementById("print-poster-area");
+    posterArea.innerHTML =
+      '<div class="poster-sheet">' +
+      '  <div class="poster-feria-header">' +
+      (logoSrc ? '<img src="' + esc(logoSrc) + '" class="poster-feria-logo" alt="Logo Feria" />' : "") +
+      "    <div>" +
+      '      <div style="font-size:1.7rem;font-weight:900;color:#1e1b4b;">' +
+      esc(state.feria.nombre) +
+      "</div>" +
+      (state.feria.lema ? '<div style="font-size:1rem;color:#475569;">' + esc(state.feria.lema) + "</div>" : "") +
+      "    </div>" +
+      "  </div>" +
+      '  <hr style="border:none;border-top:2px solid #e2e8f0;margin:16px 0;" />' +
+      '  <div style="font-size:1.05rem;font-weight:900;letter-spacing:0.08em;color:#059669;text-transform:uppercase;">🎟️ CONSULTA PÚBLICA DE PARTICIPANTES</div>' +
+      '  <h1 style="font-size:2.45rem;margin:10px 0 8px;">¿Cuántos Puntos Llevas?</h1>' +
+      '  <p style="font-size:1.15rem;color:#334155;margin:0 auto 12px;max-width:520px;">Escanea este código QR con la cámara de tu celular, escribe tu <strong>número de cédula</strong> y descubre al instante tu saldo y qué premios puedes reclamar.</p>' +
+      '  <div style="display:inline-block;background:#ecfdf5;color:#065f46;border:2px solid #34d399;font-weight:900;font-size:1.35rem;padding:8px 24px;border-radius:999px;">📱 Escanea con tu Celular</div>' +
+      '  <img src="' +
+      esc(qrImgUrl) +
+      '" class="poster-qr-img" alt="QR Consulta de Puntos" />' +
+      '  <p style="font-size:0.95rem;color:#475569;margin:0;">También puedes ver en tiempo real el catálogo de premios disponibles en la Tienda de Regalos.</p>' +
       "</div>";
 
     const img = posterArea.querySelector(".poster-qr-img");
@@ -2974,6 +3067,10 @@
         await cambiarPestana("feria");
       } else if (action === "imprimir-qr") {
         imprimirCartelQrJuego(target.getAttribute("data-id"));
+      } else if (action === "imprimir-qr-consulta") {
+        imprimirCartelQrConsultaPublica();
+      } else if (action === "abrir-consulta-publica") {
+        window.open(construirUrlConsultaPublica(), "_blank");
       } else if (action === "abrir-pantalla-gigante") {
         window.open(construirUrlPantallaGigante(), "_blank");
       } else if (action === "copiar-link-pantalla") {
@@ -3956,6 +4053,10 @@
       state.usuario = boot.usuario;
       state.csrfToken = boot.csrf_token;
 
+      if (consultaParam !== null && !state.pendingQrToken) {
+        state.modoConsultaQr = true;
+      }
+
       renderHeader();
 
       if (state.autenticado) {
@@ -3963,6 +4064,8 @@
           state.standQrToken = state.pendingQrToken;
           state.pendingQrToken = null;
           await cambiarPestana("stand");
+        } else if (state.modoConsultaQr) {
+          await cambiarPestana("consulta");
         } else {
           await cambiarPestana(state.usuario.rol === "ADMIN" ? "feria" : "stand");
         }

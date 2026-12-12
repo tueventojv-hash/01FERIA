@@ -1455,6 +1455,7 @@ export async function obtenerDatosPantallaGigante(core, feriaId) {
 
   return {
     feria: {
+      id: feria.id,
       nombre: feria.nombre,
       lema: feria.lema,
       logo_data: feria.logo_data,

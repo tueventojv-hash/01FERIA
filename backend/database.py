@@ -2121,6 +2121,7 @@ class FeriaDB:
 
             return {
                 "feria": {
+                    "id": feria["id"],
                     "nombre": feria["nombre"],
                     "lema": feria["lema"],
                     "logo_data": feria["logo_data"],
