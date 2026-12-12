@@ -998,6 +998,66 @@ class FeriaDB:
             row = conn.execute("SELECT * FROM participantes WHERE id = ?", (participante_id,)).fetchone()
             return dict(row)
 
+    def eliminar_participante(self, feria_id: int, participante_id: int) -> Dict[str, Any]:
+        """Elimina un participante registrado y sus movimientos en la feria, manteniendo cuadradas las redenciones e inventario."""
+        pid = int(participante_id or 0)
+        if pid <= 0:
+            raise ValueError("Participante inválido.")
+
+        with self.atomic() as conn:
+            target = conn.execute(
+                "SELECT * FROM participantes WHERE id = ? AND feria_id = ?",
+                (pid, feria_id),
+            ).fetchone()
+            if not target:
+                raise ValueError("El participante seleccionado no existe en esta feria.")
+
+            # 1. Eliminar los movimientos del libro mayor de este participante
+            conn.execute(
+                "DELETE FROM movimientos_puntos WHERE participante_id = ? AND feria_id = ?",
+                (pid, feria_id),
+            )
+
+            # 2. Identificar redenciones donde participó (individuales o grupales)
+            reds_afectadas = conn.execute(
+                """
+                SELECT DISTINCT r.id
+                FROM redenciones r
+                LEFT JOIN redencion_aportes ra ON ra.redencion_id = r.id
+                WHERE r.feria_id = ? AND (r.participante_id = ? OR ra.participante_id = ?)
+                """,
+                (feria_id, pid, pid),
+            ).fetchall()
+
+            conn.execute("DELETE FROM redencion_aportes WHERE participante_id = ?", (pid,))
+
+            for r_row in reds_afectadas:
+                rid = r_row["id"]
+                restantes = conn.execute(
+                    "SELECT participante_id, puntos_aportados FROM redencion_aportes WHERE redencion_id = ? ORDER BY id ASC",
+                    (rid,),
+                ).fetchall()
+                if restantes:
+                    nuevo_principal = int(restantes[0]["participante_id"])
+                    nuevo_total = sum(int(x["puntos_aportados"]) for x in restantes)
+                    conn.execute(
+                        "UPDATE redenciones SET participante_id = ?, total_puntos = ? WHERE id = ?",
+                        (nuevo_principal, max(1, nuevo_total), rid),
+                    )
+                else:
+                    conn.execute("UPDATE movimientos_puntos SET redencion_id = NULL WHERE redencion_id = ?", (rid,))
+                    conn.execute("DELETE FROM redencion_items WHERE redencion_id = ?", (rid,))
+                    conn.execute("DELETE FROM redenciones WHERE id = ?", (rid,))
+
+            # 3. Eliminar el registro del participante
+            conn.execute("DELETE FROM participantes WHERE id = ? AND feria_id = ?", (pid, feria_id))
+
+            return {
+                "eliminado_id": pid,
+                "eliminado_nombre": target["nombre"],
+                "eliminado_cedula": target["cedula"],
+            }
+
     def importar_lote_participantes(
         self,
         feria_id: int,

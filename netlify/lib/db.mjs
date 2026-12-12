@@ -629,6 +629,53 @@ export async function actualizarParticipante(feriaId, participanteId, cedula, no
   });
 }
 
+export async function eliminarParticipante(feriaId, participanteId) {
+  const pid = toInt(participanteId, 0);
+  if (pid <= 0) throw bad("Participante inválido.");
+  return txFeria(feriaId, (doc) => {
+    const target = doc.participantes.find((x) => x.id === pid);
+    if (!target) throw bad("El participante seleccionado no existe en esta feria.");
+
+    // 1. Eliminar movimientos de puntos de este participante
+    doc.movimientos = doc.movimientos.filter((m) => m.participante_id !== pid);
+
+    // 2. Ajustar o limpiar redenciones donde haya participado
+    const redencionesLimpias = [];
+    for (const r of doc.redenciones) {
+      const tocada =
+        r.participante_id === pid || (Array.isArray(r.aportes) && r.aportes.some((a) => a.participante_id === pid));
+      if (!tocada) {
+        redencionesLimpias.push(r);
+        continue;
+      }
+      const restantes = Array.isArray(r.aportes) ? r.aportes.filter((a) => a.participante_id !== pid) : [];
+      if (restantes.length > 0) {
+        r.aportes = restantes;
+        r.participante_id = restantes[0].participante_id;
+        r.total_puntos = Math.max(
+          1,
+          restantes.reduce((s, a) => s + a.puntos_aportados, 0)
+        );
+        redencionesLimpias.push(r);
+      } else {
+        for (const m of doc.movimientos) {
+          if (m.redencion_id === r.id) m.redencion_id = null;
+        }
+      }
+    }
+    doc.redenciones = redencionesLimpias;
+
+    // 3. Eliminar el participante
+    doc.participantes = doc.participantes.filter((x) => x.id !== pid);
+
+    return {
+      eliminado_id: pid,
+      eliminado_nombre: target.nombre,
+      eliminado_cedula: target.cedula,
+    };
+  });
+}
+
 export async function importarLoteParticipantes(feriaId, registros, operadorId) {
   const now = utcNowIso();
   return txFeria(feriaId, (doc) => {

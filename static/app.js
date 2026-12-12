@@ -1256,9 +1256,20 @@
           esc(p.origen) +
           "</span></td>" +
           "<td>" +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" class="btn btn-secondary btn-sm" data-action="ver-historial-participante" data-id="' +
           esc(p.id) +
           '">📜 Historial / Ajustar</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" data-action="eliminar-participante" data-id="' +
+          esc(p.id) +
+          '" data-nombre="' +
+          esc(p.nombre) +
+          '" data-cedula="' +
+          esc(p.cedula) +
+          '" data-puntos="' +
+          esc(p.saldo_puntos) +
+          '">🗑️ Eliminar</button>' +
+          "</div>" +
           "</td>" +
           "</tr>"
         );
@@ -1409,7 +1420,18 @@
             '    <input type="text" id="ajuste-motivo" placeholder="Motivo del ajuste" required />' +
             "  </div>" +
             '  <button type="submit" class="btn btn-primary btn-sm" style="margin-top:8px;">Aplicar Ajuste</button>' +
-            "</form>"
+            "</form>" +
+            '<div style="display:flex;justify-content:flex-end;margin-bottom:12px;">' +
+            '  <button type="button" class="btn btn-danger btn-sm" data-action="eliminar-participante" data-id="' +
+            esc(p.id) +
+            '" data-nombre="' +
+            esc(p.nombre) +
+            '" data-cedula="' +
+            esc(p.cedula) +
+            '" data-puntos="' +
+            esc(p.saldo_puntos) +
+            '">🗑️ Eliminar Participante</button>' +
+            "</div>"
           : "") +
         "<h4 style='margin:8px 0;'>Historial de Movimientos</h4>" +
         (movs
@@ -3239,6 +3261,47 @@
         await api("/api/usuarios/eliminar", { method: "POST", body: { usuario_id: uid } });
         toast("Cuenta '" + uname + "' eliminada correctamente.", "success");
         await cambiarPestana("resumen");
+      } else if (action === "eliminar-participante") {
+        const pid = Number(target.getAttribute("data-id"));
+        const pNombre = target.getAttribute("data-nombre") || "este participante";
+        const pCedula = target.getAttribute("data-cedula") || "";
+        const pPuntos = target.getAttribute("data-puntos") || "0";
+        const msgConfirm =
+          "¿Seguro que deseas eliminar a '" +
+          pNombre +
+          "'" +
+          (pCedula ? " (Cédula: " + pCedula + ", Saldo: " + pPuntos + " PTS)" : "") +
+          "?\n\nSe borrará su registro y su historial de puntos en esta feria. Esta acción no se puede deshacer.";
+        if (!window.confirm(msgConfirm)) {
+          return;
+        }
+        target.disabled = true;
+        try {
+          const inpBusqueda = document.getElementById("input-buscar-part-admin");
+          const qActual = inpBusqueda ? inpBusqueda.value.trim() : "";
+          await api("/api/participantes/eliminar", { method: "POST", body: { participante_id: pid } });
+          cerrarModal();
+          state.standGrupo = (state.standGrupo || []).filter(function (x) {
+            return Number(x.id) !== pid;
+          });
+          state.tiendaGrupo = (state.tiendaGrupo || []).filter(function (x) {
+            return Number(x.id) !== pid;
+          });
+          if (state.tiendaAportes && state.tiendaAportes[pid] !== undefined) {
+            delete state.tiendaAportes[pid];
+          }
+          toast("Participante '" + pNombre + "' eliminado correctamente.", "success");
+          if (state.activeTab === "participantes") {
+            const dPart = await api("/api/participantes?q=" + encodeURIComponent(qActual) + "&limit=80");
+            state.participantes = dPart.participantes || [];
+            renderVistaParticipantesAdmin(qActual);
+          } else {
+            await cambiarPestana(state.activeTab);
+          }
+        } catch (err) {
+          toast(err.message, "error");
+          target.disabled = false;
+        }
       }
     });
 

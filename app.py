@@ -774,6 +774,18 @@ def crear_handler_class(db: FeriaDB):
                     self._enviar_json({"ok": True, "participante": p})
                     return
 
+                if path == "/api/participantes/eliminar" and metodo == "POST":
+                    sesion = self._requerir_auth(roles=("ADMIN",), verificar_csrf=True)
+                    if not sesion:
+                        return
+                    feria = self._resolver_feria_contexto(body=body, sesion=sesion)
+                    res = db.eliminar_participante(
+                        feria_id=feria["id"],
+                        participante_id=int(body.get("participante_id", 0)),
+                    )
+                    self._enviar_json({"ok": True, "resultado": res})
+                    return
+
                 if path == "/api/participantes/importar-excel" and metodo == "POST":
                     sesion = self._requerir_auth(roles=("ADMIN",), verificar_csrf=True)
                     if not sesion:

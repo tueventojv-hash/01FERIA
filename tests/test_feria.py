@@ -570,6 +570,36 @@ class FeriaIntegrationTests(unittest.TestCase):
         st_del_u_sess, _, _ = self._req("/api/participantes", cookie=log2_cookie)
         self.assertEqual(st_del_u_sess, 401)
 
+        # 9B-2. Eliminar Participante con historial de puntos y canjes -> solo ADMIN y mantiene resumen cuadrado
+        st_del_p_forb, _, _ = self._req(
+            "/api/participantes/eliminar",
+            method="POST",
+            body={"feria_id": feria1_id, "participante_id": participantes_ids[0]},
+            cookie=log_cookie,
+            csrf=log_csrf,
+        )
+        self.assertEqual(st_del_p_forb, 403)
+
+        st_del_p, del_p_res, _ = self._req(
+            "/api/participantes/eliminar",
+            method="POST",
+            body={"feria_id": feria1_id, "participante_id": participantes_ids[0]},
+            cookie=admin_cookie,
+            csrf=admin_csrf,
+        )
+        self.assertEqual(st_del_p, 200)
+        self.assertEqual(del_p_res["resultado"]["eliminado_id"], participantes_ids[0])
+
+        st_det_gone, _, _ = self._req(
+            f"/api/participantes/detalle?feria={feria1_id}&id={participantes_ids[0]}",
+            cookie=admin_cookie,
+        )
+        self.assertEqual(st_det_gone, 404)
+
+        _, res_after_del_p, _ = self._req(f"/api/resumen?feria={feria1_id}", cookie=admin_cookie)
+        r_del = res_after_del_p["resumen"]
+        self.assertEqual(r_del["puntos_emitidos"] - r_del["puntos_redimidos"], r_del["puntos_circulacion"])
+
         # 9C. Eliminar Feria creada -> borra limpiamente sin errores de llaves foráneas
         st_del_f, _, _ = self._req(
             "/api/ferias/eliminar",

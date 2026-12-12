@@ -466,6 +466,13 @@ export async function handle(req, context = {}) {
       return json({ ok: true, participante: await db.actualizarParticipante(f.id, body.id, body.cedula, body.nombre) });
     }
 
+    if (path === "/api/participantes/eliminar" && metodo === "POST") {
+      const a = requerirAuth(["ADMIN"], true);
+      if (a.error) return a.error;
+      const f = resolverFeria(a.sesion, body);
+      return json({ ok: true, resultado: await db.eliminarParticipante(f.id, body.participante_id) });
+    }
+
     if (path === "/api/participantes/importar-excel" && metodo === "POST") {
       const a = requerirAuth(["ADMIN"], true);
       if (a.error) return a.error;
