@@ -538,6 +538,8 @@ export async function handle(req, context = {}) {
     if (e instanceof CooldownError) return err(e.message, 409, { cooldown: true });
     if (e instanceof TypeError || e instanceof SyntaxError) return err("Datos inválidos en la petición.", 400);
     console.error("[ERROR INTERNO]", e);
-    return err("Ocurrió un error interno en el servidor.", 500);
+    return err("Ocurrió un error interno en el servidor.", 500, {
+      codigo_error: e && e.name ? String(e.name) : "ErrorInterno",
+    });
   }
 }

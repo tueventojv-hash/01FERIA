@@ -1,23 +1,22 @@
 /**
  * Capa de almacenamiento para Netlify:
- * - En Netlify usa Netlify Blobs (gratis, integrado, persistente) con consistencia fuerte.
+ * - En Netlify usa Netlify Blobs (gratis, integrado, persistente) con importación estática
+ *   para que el empaquetador de Netlify inyecte automáticamente el contexto por petición.
  * - Localmente (pruebas) usa archivos JSON si existe la variable FERIA_LOCAL_STORE_DIR.
- *
- * Las transacciones usan control optimista por ETag (onlyIfMatch): si dos logísticos
- * escriben al mismo tiempo, una de las escrituras se reintenta con datos frescos,
- * garantizando que nunca haya saldos negativos ni stock menor a 0.
  */
+import { getStore } from "@netlify/blobs";
 import crypto from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { BizError } from "./utils.mjs";
 
-let backendPromise = null;
+const STORE_NAME = "app-feria";
+let localFileBackendCache = null;
+let localFileBackendDir = null;
 
 function createFileBackend(dir) {
   const fileFor = (key) => path.join(dir, encodeURIComponent(key) + ".json");
   const etagOf = (text) => crypto.createHash("sha1").update(text).digest("hex");
-  // Candado en memoria para simular la escritura condicional atómica del servicio real
   let chain = Promise.resolve();
   const lock = (fn) => {
     const run = chain.then(fn, fn);
@@ -68,43 +67,70 @@ function createFileBackend(dir) {
   };
 }
 
-async function createBlobsBackend() {
-  const { getStore } = await import("@netlify/blobs");
-  const store = getStore({ name: "app-feria", consistency: "strong" });
-  return {
-    async getWithEtag(key) {
-      const r = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
+/**
+ * Obtiene un Store fresco en cada petición (el token de Netlify Blobs es por-request
+ * y no debe guardarse en caché global entre invocaciones distintas).
+ */
+async function withBlobsStore(fn) {
+  try {
+    const strongStore = getStore({ name: STORE_NAME, consistency: "strong" });
+    return await fn(strongStore, "strong");
+  } catch (err) {
+    if (err && err.name === "BlobsConsistencyError") {
+      const eventualStore = getStore(STORE_NAME);
+      return await fn(eventualStore, "eventual");
+    }
+    throw err;
+  }
+}
+
+const blobsBackend = {
+  async getWithEtag(key) {
+    return withBlobsStore(async (store, consistency) => {
+      const r = await store.getWithMetadata(key, { type: "json", consistency });
       if (!r || r.data === null || r.data === undefined) return null;
       return { data: r.data, etag: r.etag };
-    },
-    async setIf(key, data, etag) {
+    });
+  },
+  async setIf(key, data, etag) {
+    return withBlobsStore(async (store) => {
       const opts = etag ? { onlyIfMatch: etag } : { onlyIfNew: true };
       const r = await store.setJSON(key, data, opts);
       return !r || r.modified !== false;
-    },
-    async getText(key) {
-      return await store.get(key, { type: "text", consistency: "strong" });
-    },
-    async setText(key, text) {
+    });
+  },
+  async getText(key) {
+    return withBlobsStore(async (store, consistency) => {
+      return await store.get(key, { type: "text", consistency });
+    });
+  },
+  async setText(key, text) {
+    return withBlobsStore(async (store) => {
       await store.set(key, text);
-    },
-    async del(key) {
+    });
+  },
+  async del(key) {
+    return withBlobsStore(async (store) => {
       await store.delete(key);
-    },
-  };
-}
+    });
+  },
+};
 
 export function backend() {
-  if (!backendPromise) {
-    const localDir = process.env.FERIA_LOCAL_STORE_DIR;
-    backendPromise = localDir ? Promise.resolve(createFileBackend(localDir)) : createBlobsBackend();
+  const localDir = process.env.FERIA_LOCAL_STORE_DIR;
+  if (localDir) {
+    if (!localFileBackendCache || localFileBackendDir !== localDir) {
+      localFileBackendDir = localDir;
+      localFileBackendCache = createFileBackend(localDir);
+    }
+    return Promise.resolve(localFileBackendCache);
   }
-  return backendPromise;
+  return Promise.resolve(blobsBackend);
 }
 
-/** Solo para pruebas locales: reinicia el backend (ej. al cambiar de carpeta temporal). */
 export function _resetBackendForTests() {
-  backendPromise = null;
+  localFileBackendCache = null;
+  localFileBackendDir = null;
   imageCache.clear();
 }
 
@@ -112,7 +138,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const NO_WRITE = Symbol("NO_WRITE");
 
-/** Lee un documento (o el valor inicial si aún no existe). */
 export async function readDoc(key, initFn) {
   const be = await backend();
   const cur = await be.getWithEtag(key);
@@ -124,11 +149,6 @@ export async function docExists(key) {
   return (await be.getWithEtag(key)) !== null;
 }
 
-/**
- * Transacción atómica optimista sobre un documento.
- * mutator(doc) modifica el documento y retorna el resultado.
- * Si retorna { [NO_WRITE]: true, value }, no se escribe nada.
- */
 export async function transact(key, initFn, mutator) {
   const be = await backend();
   for (let intento = 0; intento < 12; intento++) {
@@ -148,10 +168,6 @@ export async function deleteDoc(key) {
   await be.del(key);
 }
 
-// ---------------------------------------------------------------------------
-// Imágenes (logos y fotos de premios) guardadas aparte para mantener los
-// documentos livianos y rápidos. Se referencian como "imgref:<clave>".
-// ---------------------------------------------------------------------------
 const imageCache = new Map();
 const IMG_FIELDS = new Set(["logo_data", "imagen_data", "feria_logo"]);
 
@@ -178,7 +194,6 @@ async function cargarImagen(ref) {
   return val;
 }
 
-/** Reemplaza recursivamente las referencias de imagen por su contenido real (data:image/...). */
 export async function resolverImagenes(value) {
   const pendientes = [];
   const visitar = (obj) => {
