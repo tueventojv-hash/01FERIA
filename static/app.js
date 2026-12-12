@@ -47,6 +47,7 @@
     tempFeriaLogo: null,
     tempNuevaFeriaLogo: "",
     tempPremioImg: null,
+    ultimosRegistradosLogistico: [],
   };
 
   // Escapar HTML para evitar cualquier inyección XSS
@@ -336,15 +337,17 @@
       ];
     }
     return [
-      { id: "stand", label: "📲 Juego QR / Asignar Puntos" },
-      { id: "tienda", label: "🛒 Tienda / Redimir Puntos" },
-      { id: "registro", label: "➕ Registrar Persona" },
+      { id: "stand", label: "📲 Asignar Puntos" },
+      { id: "tienda", label: "🛒 Redimir Premios" },
+      { id: "registro", label: "➕ Registrar Participante" },
     ];
   }
 
   function renderNavTabs() {
     const nav = document.getElementById("main-nav");
     const tabs = obtenerPestanasDisponibles();
+    const esLogistico = state.autenticado && state.usuario && state.usuario.rol === "LOGISTICO";
+    nav.classList.toggle("nav-tabs-logistico", Boolean(esLogistico));
     if (!tabs.some((t) => t.id === state.activeTab)) {
       state.activeTab = tabs[0].id;
     }
@@ -1337,22 +1340,81 @@
   }
 
   function renderVistaRegistroRapido() {
+    const recientes = state.ultimosRegistradosLogistico || [];
+    const ultimo = recientes.length > 0 ? recientes[0] : null;
+    const filasRecientes = recientes
+      .slice(0, 8)
+      .map(function (p) {
+        return (
+          "<tr>" +
+          "<td><strong>" +
+          esc(p.nombre) +
+          "</strong></td>" +
+          "<td>" +
+          esc(p.cedula) +
+          "</td>" +
+          '<td><button type="button" class="btn btn-secondary btn-sm" data-action="ir-asignar-recien-registrado" data-id="' +
+          esc(p.id) +
+          '">📲 Dar Puntos</button></td>' +
+          "</tr>"
+        );
+      })
+      .join("");
+
     document.getElementById("app-root").innerHTML =
-      '<div class="card" style="max-width:520px;margin:0 auto;">' +
-      '  <h2 class="card-title">➕ Registro Rápido de Participante</h2>' +
-      '  <p class="card-subtitle">Registra a una persona nueva en segundos para que empiece a jugar.</p>' +
+      '<div class="card" style="max-width:540px;margin:0 auto 16px;border:2px solid #a7f3d0;">' +
+      '  <span class="tag tag-green" style="margin-bottom:6px;display:inline-block;">REGISTRO EN PUERTA / STAND</span>' +
+      '  <h2 class="card-title">➕ Registrar Participante</h2>' +
+      '  <p class="card-subtitle">Ingresa únicamente el <strong>Nombre</strong> y el <strong>Número de Cédula</strong> de la persona.</p>' +
+      (ultimo
+        ? '<div style="background:var(--success-soft);border:1.5px solid #34d399;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:0.92rem;">' +
+          "  ✅ <strong>Último registrado:</strong> " +
+          esc(ultimo.nombre) +
+          " · Cédula <strong>" +
+          esc(ultimo.cedula) +
+          "</strong>" +
+          "</div>"
+        : "") +
       '  <form id="form-registro-logistico" style="margin-top:16px;">' +
       '    <div class="form-group">' +
-      '      <label for="reg-log-cedula">Número de Cédula *</label>' +
-      '      <input type="tel" inputmode="numeric" id="reg-log-cedula" placeholder="Ej: 1020304050" required autofocus />' +
+      '      <label for="reg-log-nombre">Nombre Completo *</label>' +
+      '      <input type="text" id="reg-log-nombre" placeholder="Ej: Juan Carlos Pérez" required autofocus />' +
       "    </div>" +
       '    <div class="form-group">' +
-      '      <label for="reg-log-nombre">Nombre Completo *</label>' +
-      '      <input type="text" id="reg-log-nombre" placeholder="Nombre y Apellido" required />' +
+      '      <label for="reg-log-cedula">Número de Cédula *</label>' +
+      '      <input type="tel" inputmode="numeric" id="reg-log-cedula" placeholder="Ej: 1020304050" required />' +
       "    </div>" +
-      '    <button type="submit" class="btn btn-success btn-lg">✅ Guardar Participante</button>' +
+      '    <button type="submit" class="btn btn-success btn-lg" style="width:100%;">✅ Registrar Participante</button>' +
       "  </form>" +
-      "</div>";
+      "</div>" +
+      (filasRecientes
+        ? '<div class="card" style="max-width:540px;margin:0 auto;">' +
+          '  <h3 class="card-title" style="margin-bottom:10px;">👥 Registrados en este turno</h3>' +
+          '  <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>Cédula</th><th>Acción</th></tr></thead><tbody>' +
+          filasRecientes +
+          "</tbody></table></div>" +
+          "</div>"
+        : "");
+  }
+
+  function abrirModalRegistroRapidoLogistico(origen) {
+    abrirModal(
+      "➕ Registrar Nuevo Participante",
+      '<p class="card-subtitle" style="margin-top:0;">Ingresa solo el <strong>Nombre</strong> y el <strong>Número de Cédula</strong>.</p>' +
+        '<form id="form-modal-registro-logistico" data-origen="' +
+        esc(origen || "") +
+        '" style="margin-top:12px;">' +
+        '  <div class="form-group">' +
+        '    <label for="modal-reg-nombre">Nombre Completo *</label>' +
+        '    <input type="text" id="modal-reg-nombre" placeholder="Nombre y Apellido" required autofocus />' +
+        "  </div>" +
+        '  <div class="form-group">' +
+        '    <label for="modal-reg-cedula">Número de Cédula *</label>' +
+        '    <input type="tel" inputmode="numeric" id="modal-reg-cedula" placeholder="Ej: 1020304050" required />' +
+        "  </div>" +
+        '  <button type="submit" class="btn btn-success btn-lg" style="width:100%;">✅ Registrar Participante</button>' +
+        "</form>"
+    );
   }
 
   async function abrirModalHistorialParticipante(participanteId) {
@@ -1518,8 +1580,11 @@
 
     if (!state.standJuego) {
       document.getElementById("app-root").innerHTML =
-        '<div class="card"><h3>No hay juegos activos en este momento</h3>' +
-        "<p class='card-subtitle'>El administrador debe crear al menos un juego activo en la pestaña 'Juegos y QR'.</p></div>";
+        '<div class="card" style="max-width:560px;margin:0 auto;">' +
+        "  <h3>No hay juegos activos en este momento</h3>" +
+        "  <p class='card-subtitle'>Mientras el administrador activa los juegos, puedes ir registrando participantes con su Nombre y Cédula.</p>" +
+        '  <button type="button" class="btn btn-success" style="margin-top:12px;" data-action="switch-tab" data-tab="registro">➕ Ir a Registrar Participantes</button>' +
+        "</div>";
       return;
     }
 
@@ -1561,7 +1626,10 @@
       "    </select>" +
       "  </div>" +
       '  <div class="form-group">' +
-      '    <label for="stand-search-input">1. Busca por Cédula o Nombre (puedes seleccionar 1 persona o armar un grupo como en Bolirana)</label>' +
+      '    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">' +
+      '      <label for="stand-search-input" style="margin:0;">1. Busca por Cédula o Nombre (1 persona o grupo)</label>' +
+      '      <button type="button" class="btn btn-success btn-sm" data-action="abrir-modal-registro-logistico" data-origen="stand">➕ Registrar Participante</button>' +
+      "    </div>" +
       '    <div class="search-box-wrap">' +
       '      <input type="search" id="stand-search-input" value="' +
       esc(state.standQuery) +
@@ -2170,8 +2238,13 @@
       '<div class="pos-layout">' +
       "  <div>" +
       '    <div class="card">' +
-      '      <h2 class="card-title">🛒 Tienda de Regalos — Canje Individual o Grupal ("Vaca de Puntos")</h2>' +
-      '      <p class="card-subtitle">Selecciona 1 persona para canje individual, o busca y agrega varias personas para unir sus puntos por un premio grupal.</p>' +
+      '      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
+      "        <div>" +
+      '          <h2 class="card-title">🛒 Tienda de Regalos — Canje Individual o Grupal ("Vaca de Puntos")</h2>' +
+      '          <p class="card-subtitle">Selecciona 1 persona para canje individual, o busca y agrega varias personas para unir sus puntos.</p>' +
+      "        </div>" +
+      '        <button type="button" class="btn btn-success btn-sm" data-action="abrir-modal-registro-logistico" data-origen="tienda">➕ Registrar Participante</button>' +
+      "      </div>" +
       '      <div class="search-box-wrap" style="margin-top:12px;">' +
       '        <input type="search" id="tienda-search-input" value="' +
       esc(state.tiendaQuery) +
@@ -3302,6 +3375,17 @@
           toast(err.message, "error");
           target.disabled = false;
         }
+      } else if (action === "abrir-modal-registro-logistico") {
+        abrirModalRegistroRapidoLogistico(target.getAttribute("data-origen") || "");
+      } else if (action === "ir-asignar-recien-registrado") {
+        const pid = Number(target.getAttribute("data-id"));
+        const pEncontrado = (state.ultimosRegistradosLogistico || []).find(function (x) {
+          return Number(x.id) === pid;
+        });
+        if (pEncontrado) {
+          state.standGrupo = [pEncontrado];
+        }
+        await cambiarPestana("stand");
       }
     });
 
@@ -3607,8 +3691,52 @@
               nombre: document.getElementById("reg-log-nombre").value,
             },
           });
+          state.ultimosRegistradosLogistico = [res.participante].concat(
+            (state.ultimosRegistradosLogistico || []).filter(function (x) {
+              return Number(x.id) !== Number(res.participante.id);
+            })
+          );
           toast("Registrado: " + res.participante.nombre + " (CC " + res.participante.cedula + ")", "success");
           renderVistaRegistroRapido();
+        } else if (fid === "form-modal-registro-logistico") {
+          const origen = e.target.getAttribute("data-origen") || "";
+          const res = await api("/api/participantes", {
+            method: "POST",
+            body: {
+              cedula: document.getElementById("modal-reg-cedula").value,
+              nombre: document.getElementById("modal-reg-nombre").value,
+            },
+          });
+          const nuevoP = res.participante;
+          state.ultimosRegistradosLogistico = [nuevoP].concat(
+            (state.ultimosRegistradosLogistico || []).filter(function (x) {
+              return Number(x.id) !== Number(nuevoP.id);
+            })
+          );
+          cerrarModal();
+          toast("Registrado: " + nuevoP.nombre + " (CC " + nuevoP.cedula + ")", "success");
+          if (origen === "stand") {
+            const yaEnStand = (state.standGrupo || []).some(function (x) {
+              return Number(x.id) === Number(nuevoP.id);
+            });
+            if (!yaEnStand) {
+              state.standGrupo = (state.standGrupo || []).concat([nuevoP]);
+            }
+            state.standQuery = "";
+            state.standResultados = [];
+            renderVistaStandQR();
+          } else if (origen === "tienda") {
+            const yaEnTienda = (state.tiendaGrupo || []).some(function (x) {
+              return Number(x.id) === Number(nuevoP.id);
+            });
+            if (!yaEnTienda) {
+              state.tiendaGrupo = (state.tiendaGrupo || []).concat([nuevoP]);
+              repartirAportesTiendaPartesIguales();
+            }
+            state.tiendaQuery = "";
+            state.tiendaResultados = [];
+            actualizarZonasTiendaPOS();
+          }
         } else if (fid === "form-buscar-part-admin") {
           const q = document.getElementById("input-buscar-part-admin").value;
           const d = await api("/api/participantes?q=" + encodeURIComponent(q) + "&limit=60");
