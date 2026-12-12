@@ -9,12 +9,7 @@
 [functions]
   node_bundler = "esbuild"
 
-# Normalizar /pantalla/ sin barra final y redirigir SPA a index.html
-[[redirects]]
-  from = "/pantalla/"
-  to = "/pantalla"
-  status = 301
-
+# Redirección SPA (permite abrir /pantalla y rutas con ?juego=... directamente sin bucle)
 [[redirects]]
   from = "/*"
   to = "/index.html"
